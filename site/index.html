@@ -6634,25 +6634,36 @@ function occList(){
 }
 const occSub = o => `${fmtDate(o.next, { weekday:'short', month:'short', day:'numeric' })}${o.kind === 'Birthday' && o.yrs > 0 ? ' · turns ' + o.yrs : o.kind === 'Anniversary' && o.yrs > 0 ? ' · ' + ordinal(o.yrs) : ''}`;
 const occPill = o => o.days === 0 ? '<span class="pill blush">Today! 🎉</span>' : o.days === 1 ? '<span class="pill gold">Tomorrow</span>' : `<span class="pill ${o.days <= 14 ? 'gold' : ''}">in ${o.days} days</span>`;
-const giftHidden = g => !!(g.secret && S.me && g.by !== S.me && lc(g.who) === lc(nameOf(S.me)));
+const giftHidden = g => !!(S.me && g.by !== S.me && lc(g.who) === lc(nameOf(S.me)));
+const giftSpouse = () => nameOf(other(S.me || 'david'));
+const giftIsSecret = g => lc(g.who) === lc(giftSpouse());
 const visGifts = () => S.data.gifts.filter(g => !giftHidden(g));
 const giftMatches = (g, o) => g.occ === o.id || (o.kind === 'Birthday' && !g.occ && lc(g.who) === lc(o.person));
 const giftPeople = () => Array.from(new Set(['Laura','David'].concat(S.data.occasions.map(o => o.person), S.data.gifts.map(g => g.who)).filter(Boolean)));
 function giftRow(g){
-  const st = g.status || 'idea', u = safeUrl(g.url);
-  return `<div class="li ${st === 'given' ? 'done' : ''}"><button class="pill ${st === 'given' ? 'sage' : st === 'bought' ? 'gold' : ''}" style="border:0;cursor:pointer;flex:none" data-act="gift-status" data-id="${esc(g.id)}" aria-label="Change status of ${esc(g.title)}">${st === 'given' ? '🎀 Given' : st === 'bought' ? '🛍️ Bought' : '💡 Idea'}</button><div class="txt">${g.secret ? '🤫 ' : ''}${esc(g.title)}<div class="sub">For ${esc(g.who || 'someone')}${g.note ? ' · ' + esc(g.note) : ''}${u ? ` · <a href="${esc(u)}" target="_blank" rel="noopener">${esc(hostOf(u) || 'link')}</a>` : ''}</div></div>${g.price ? `<b class="num">${money(g.price)}</b>` : ''}${mini(g.by)}${delBtn('gifts', g.id, g.title)}</div>`;
+  const st = g.status || 'idea', u = safeUrl(g.url), occ = g.occ ? occList().find(o => o.id === g.occ) : null, who = !!g.__noWho;
+  const bits = [];
+  if(occ) bits.push(esc(occTitle(occ)));
+  if(g.note) bits.push(esc(g.note));
+  if(u) bits.push(`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(hostOf(u) || 'link')}</a>`);
+  const act = st === 'given'
+    ? `<button class="btn small soft" data-act="gift-undo" data-id="${esc(g.id)}">Undo</button>`
+    : st === 'bought' ? `<button class="btn small soft" data-act="gift-give" data-id="${esc(g.id)}">🎀 Gave it</button>` : '';
+  return `<div class="li ${st === 'given' ? 'done' : ''}"><button class="check ${st !== 'idea' ? 'on' : ''}" data-act="gift-got" data-id="${esc(g.id)}" aria-label="${st === 'idea' ? 'Mark bought' : 'Mark not bought'}: ${esc(g.title)}">${ic('check', 15)}</button><div class="txt">${esc(g.title)}${st === 'bought' ? ' <span class="pill gold" style="margin-left:4px">Bought</span>' : ''}${bits.length ? `<div class="sub">${bits.join(' · ')}</div>` : ''}</div>${g.price ? `<b class="num">${money(g.price)}</b>` : ''}${act}${delBtn('gifts', g.id, g.title)}</div>`;
 }
 function giftForm(pre, nested){
-  const p = pre || {}, occs = occList().filter(o => o.days <= 366).slice(0, 40);
+  const p = pre || {}, occs = occList().filter(o => o.days <= 366).slice(0, 40), sp = giftSpouse();
   return `<form class="${nested ? '' : 'card '}stack" data-form="gift" style="gap:10px;${nested ? 'background:var(--surface2);border-radius:14px;padding:12px;margin-top:10px' : ''}">
-    <label class="f">Gift idea<input type="text" id="gf-title" name="title" required maxlength="80" placeholder="e.g. Perfume, a cookbook, concert tickets"></label>
-    <div class="row"><label class="f grow">For who<input type="text" id="gf-who" name="who" list="gift-people" required maxlength="40" value="${esc(p.who || '')}" placeholder="Laura, Mom, Joshua…"></label><label class="f" style="width:110px">Price<input type="number" id="gf-price" name="price" min="0" step="0.01" inputmode="decimal" placeholder="Optional"></label></div>
+    <label class="f">Gift<input type="text" id="gf-title" name="title" required maxlength="80" placeholder="e.g. Perfume, a cookbook, concert tickets"></label>
+    <div class="row"><label class="f grow">For<input type="text" id="gf-who" name="who" list="gift-people" required maxlength="40" value="${esc(p.who || S.giftWho || '')}" placeholder="${esc(sp)}, Mom, Joshua…"></label><label class="f" style="width:110px">Price<input type="number" id="gf-price" name="price" min="0" step="0.01" inputmode="decimal" placeholder="Optional"></label></div>
     <datalist id="gift-people">${giftPeople().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
-    <label class="f">For an occasion (optional)<select id="gf-occ" name="occ"><option value="">Any time</option>${occs.map(o => `<option value="${esc(o.id)}" ${p.occ === o.id ? 'selected' : ''}>${esc(occTitle(o))} · ${esc(fmtDate(o.next, { month:'short', day:'numeric' }))}</option>`).join('')}</select></label>
-    <label class="f">Link (optional)<input type="url" id="gf-url" name="url" placeholder="https://…"></label>
-    <input type="text" id="gf-note" name="note" maxlength="120" placeholder="Size, color, store… (optional)">
-    <label class="row" style="gap:8px;font-weight:600;flex-wrap:nowrap"><input type="checkbox" name="secret" value="1" ${p.secret ? 'checked' : ''}> Keep it a surprise 🤫 (hidden from the person it’s for)</label>
-    <button class="btn primary">Save idea</button></form>`;
+    <details><summary class="fine" style="cursor:pointer">More (occasion, link, note)</summary><div class="stack" style="gap:10px;margin-top:10px">
+      <label class="f">Occasion<select id="gf-occ" name="occ"><option value="">Any time</option>${occs.map(o => `<option value="${esc(o.id)}" ${(p.occ || S.giftOcc) === o.id ? 'selected' : ''}>${esc(occTitle(o))} · ${esc(fmtDate(o.next, { month:'short', day:'numeric' }))}</option>`).join('')}</select></label>
+      <label class="f">Link<input type="url" id="gf-url" name="url" placeholder="https://…"></label>
+      <input type="text" id="gf-note" name="note" maxlength="120" placeholder="Size, color, store…">
+    </div></details>
+    <div class="fine">🤫 Anything you add for ${esc(sp)} is hidden from ${esc(sp)} automatically.</div>
+    <button class="btn primary">Add to list</button></form>`;
 }
 function occForm(){
   return `<form class="card stack" data-form="occ" style="gap:10px">
@@ -6755,29 +6766,36 @@ function vFamily(){
     + `<p class="fine">Tap anyone to add where they live, their birthday and phone number. Birthdays go on the calendar, where they live shows up in the World clock, and with a phone number you can call, FaceTime or WhatsApp them from here.</p>`;
 }
 function vGifts(){
-  const tab = S.giftTab || 'up', vis = visGifts(), hiddenN = S.data.gifts.length - vis.length;
+  const tab = S.giftTab || 'list', vis = visGifts(), hiddenN = S.data.gifts.length - vis.length, sp = giftSpouse();
   let body = '';
-  if(tab === 'up'){
+  if(tab === 'list'){
+    const open = vis.filter(g => (g.status || 'idea') !== 'given');
+    const names = Array.from(new Set(open.map(g => g.who || 'Someone')));
+    names.sort((a, b) => (lc(a) === lc(sp) ? -1 : 0) - (lc(b) === lc(sp) ? -1 : 0) || a.localeCompare(b));
+    const total = open.reduce((n, g) => n + (Number(g.price) || 0), 0), bought = open.filter(g => g.status === 'bought').length;
+    body = giftForm({})
+      + (open.length ? `<div class="fine" style="text-align:center">${open.length} gift${open.length === 1 ? '' : 's'} on the list${bought ? ' · ' + bought + ' bought' : ''}${total ? ' · about ' + money(total) : ''}</div>` : '')
+      + (names.map(p => { const items = open.filter(g => (g.who || 'Someone') === p), sub = items.reduce((n, g) => n + (Number(g.price) || 0), 0), got = items.filter(g => g.status === 'bought').length;
+          const secret = lc(p) === lc(sp);
+          return `<section class="card"><div class="between" style="align-items:center"><div class="eyebrow">🎁 ${esc(p)}</div><span class="fine">${got}/${items.length} bought${sub ? ' · ' + money(sub) : ''}</span></div>${secret ? `<div class="fine" style="margin-top:2px">🤫 Secret: ${esc(p)} can’t see this</div>` : ''}<div class="list" style="margin-top:4px">${items.map(giftRow).join('')}</div></section>`; }).join('')
+        || `<section class="card">${empty('No gifts on the list yet', 'When someone mentions something they want, add it above.')}</section>`);
+  } else if(tab === 'up'){
     const L = occList().filter(o => o.days <= 366), shown = S.occAll ? L : L.slice(0, 8);
     body = `<div class="row" style="justify-content:space-between"><span class="fine">Birthdays, anniversaries and holidays, soonest first.</span>${toggleForm('occ', '+ Birthday or occasion')}</div>${S.showForm.occ ? occForm() : ''}`
-      + shown.map(o => { const gs = vis.filter(g => (g.status || 'idea') !== 'given' && giftMatches(g, o)), spouse = nameOf(other(S.me || 'david'));
-        const who = o.id === 'h-vday' ? spouse : o.kind === 'Birthday' || o.kind === 'Anniversary' && !o.builtin ? o.person : '';
+      + shown.map(o => { const gs = vis.filter(g => (g.status || 'idea') !== 'given' && giftMatches(g, o));
+        const who = o.id === 'h-vday' ? sp : o.kind === 'Birthday' || o.kind === 'Anniversary' && !o.builtin ? o.person : '';
         return `<section class="card"><div class="row" style="flex-wrap:nowrap"><span class="occ-emo">${occEmo(o)}</span><div class="grow" style="min-width:0"><b>${esc(occTitle(o))}</b><div class="muted" style="font-size:13px">${esc(occSub(o))}</div></div>${occPill(o)}</div>
           ${o.note ? `<p class="fine" style="margin:8px 0 0">${esc(o.note)}</p>` : ''}
-          ${gs.length ? `<div class="list" style="margin-top:6px">${gs.map(giftRow).join('')}</div>` : ''}
+          ${gs.length ? `<div class="list" style="margin-top:6px">${gs.map(g => giftRow(g)).join('')}</div>` : ''}
           <div class="row" style="margin-top:8px;justify-content:space-between"><button class="btn small ${S.giftAdd === o.id ? '' : 'soft'}" data-act="gift-add" data-id="${esc(o.id)}">${S.giftAdd === o.id ? 'Close' : '+ Gift idea'}</button>${o.builtin ? '' : delBtn('occasions', o.id, occTitle(o))}</div>
-          ${S.giftAdd === o.id ? giftForm({ who, occ:o.id, secret: lc(who) === lc(spouse) }, true) : ''}</section>`; }).join('')
+          ${S.giftAdd === o.id ? giftForm({ who, occ:o.id }, true) : ''}</section>`; }).join('')
       + (L.length > 8 ? `<button class="btn small" data-act="occ-all" style="align-self:center">${S.occAll ? 'Show fewer' : 'Show all ' + L.length}</button>` : '');
-  } else if(tab === 'ideas'){
-    const open = vis.filter(g => (g.status || 'idea') !== 'given'), people = Array.from(new Set(open.map(g => g.who || 'Someone')));
-    const total = open.reduce((s, g) => s + (Number(g.price) || 0), 0);
-    body = `<div class="row" style="justify-content:space-between"><span class="fine">${open.length ? `${open.length} idea${open.length === 1 ? '' : 's'}${total ? ' · about ' + money(total) : ''}` : 'Jot ideas down the moment you hear them.'}</span>${toggleForm('gift', '+ Gift idea')}</div>${S.showForm.gift ? giftForm({}) : ''}`
-      + (people.map(p => `<section class="card"><div class="eyebrow">For ${esc(p)}</div><div class="list" style="margin-top:4px">${open.filter(g => (g.who || 'Someone') === p).map(giftRow).join('')}</div></section>`).join('') || `<section class="card">${empty('No gift ideas yet', 'When someone mentions something they want, save it here.')}</section>`);
   } else {
-    const given = vis.filter(g => g.status === 'given').sort((a, b) => (b.givenAt || 0) - (a.givenAt || 0));
-    body = `<section class="card"><div class="list">${given.map(giftRow).join('') || empty('Nothing given yet', 'Tap a gift’s status to mark it Bought, then Given. It lands here so you remember what you already gave.')}</div></section>`;
+    const given = vis.filter(g => g.status === 'given').sort((a, b) => (b.givenAt || 0) - (a.givenAt || 0)), names = Array.from(new Set(given.map(g => g.who || 'Someone')));
+    body = names.map(p => `<section class="card"><div class="eyebrow">🎀 Gave ${esc(p)}</div><div class="list" style="margin-top:4px">${given.filter(g => (g.who || 'Someone') === p).map(giftRow).join('')}</div></section>`).join('')
+      || `<section class="card">${empty('Nothing given yet', 'Check off a gift when you buy it, then tap “Gave it”. It lands here so you remember what you already gave.')}</section>`;
   }
-  return pageHead('Gifts & occasions', 'Never miss a birthday') + seg('gift-tab', tab, [['up','Coming up'],['ideas','Gift ideas'],['given','Given']]) + body
+  return pageHead('Gifts', 'Your Christmas list and occasions') + seg('gift-tab', tab, [['list','Gift list'],['up','Occasions'],['given','Given']]) + body
     + (hiddenN ? `<p class="fine" style="text-align:center">🤫 ${hiddenN} surprise${hiddenN === 1 ? ' is' : 's are'} hidden from you. No peeking!</p>` : '');
 }
 
@@ -7887,6 +7905,9 @@ document.addEventListener('click', async ev => {
     case 'gift-tab': S.giftTab = t.dataset.v; S.giftAdd = null; render(); break;
     case 'gift-add': S.giftAdd = S.giftAdd === id ? null : id; render(); setTimeout(() => { const el = document.getElementById('gf-title'); if(el && S.giftAdd) el.focus(); }, 40); break;
     case 'occ-all': S.occAll = !S.occAll; render(); break;
+    case 'gift-got': { const g = get('gifts', id); if(!g) break; const st = (g.status || 'idea') === 'idea' ? 'bought' : 'idea'; await updDoc('gifts', id, { status:st }); if(st === 'bought') toast('Bought 🛍️'); break; }
+    case 'gift-give': { await updDoc('gifts', id, { status:'given', givenAt:Date.now() }); toast('Gift given 🎀'); celebrate(); break; }
+    case 'gift-undo': { await updDoc('gifts', id, { status:'bought' }); break; }
     case 'gift-status': { const g = get('gifts', id); if(!g) break; const order = ['idea','bought','given'], nx = order[(order.indexOf(g.status || 'idea') + 1) % 3]; await updDoc('gifts', id, nx === 'given' ? { status:nx, givenAt:Date.now() } : { status:nx }); if(nx === 'given'){ toast('Gift given 🎀'); celebrate(); } break; }
     case 'hi-tab': S.hiTab = t.dataset.v; S.hiEdit = null; render(); break;
     case 'hi-edit': S.hiEdit = id || null; S.confirm = null; render(); break;
@@ -8197,7 +8218,7 @@ document.addEventListener('submit', async ev => {
     case 'trip-pack': { const tr = get('trips', fid); if(tr && v('t')) await updDoc('trips', fid, { pack: (tr.pack || []).concat({ t: v('t'), d:false }) }); break; }
     case 'trip-spent': { const tr = get('trips', fid); if(tr) await updDoc('trips', fid, { spent: (tr.spent || []).concat({ amt: parseFloat(v('amt')) || 0, note: v('note'), by: S.me, at: Date.now() }) }); break; }
     case 'pict-guess': pictGuess(v('g')); break;
-    case 'gift': { if(!v('title')) break; if(await addDoc('gifts', { title:v('title'), who:v('who'), price: parseFloat(v('price')) || 0, occ:v('occ'), url: safeUrl(v('url')), note:v('note'), secret: !!fd.get('secret'), status:'idea' })){ S.showForm.gift = false; S.giftAdd = null; render(); toast(fd.get('secret') ? 'Saved. It’s a secret 🤫' : 'Gift idea saved 🎁'); } break; }
+    case 'gift': { if(!v('title')) break; if(await addDoc('gifts', { title:v('title'), who:v('who'), price: parseFloat(v('price')) || 0, occ:v('occ'), url: safeUrl(v('url')), note:v('note'), secret: lc(v('who')) === lc(giftSpouse()), status:'idea' })){ S.showForm.gift = false; S.giftAdd = null; S.giftWho = v('who'); render(); toast(lc(v('who')) === lc(giftSpouse()) ? 'Added. It’s a secret 🤫' : 'Added to the list 🎁'); } break; }
     case 'fam-add': { const name = v('name'); if(!name) break; if(await addDoc('family', { side: S.famSide || 'david', gen: Number(v('gen')) || 2, name, rel: v('rel'), lives: v('lives'), with:'', bday:'', phone:'', note:'' })){ S.showForm.fam = false; render(); toast(name + ' added 👪'); } break; }
     case 'fam-edit': { const p = get('family', fid); if(!p) break; const w = v('with'), patch = { name: v('name') || p.name, rel: v('rel'), lives: v('lives'), bday: v('bday'), phone: v('phone'), note: v('note'), with: w };
       if(await updDoc('family', fid, patch)){
